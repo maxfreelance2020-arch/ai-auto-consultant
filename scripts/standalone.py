@@ -15,11 +15,12 @@ def render() -> str:
         return f"data:{MIME[asset.suffix]};base64,{payload}"
 
     html = (WEB / "index.html").read_text(encoding="utf-8")
-    css = (WEB / "styles.css").read_text(encoding="utf-8")
-    html = html.replace('<link rel="stylesheet" href="styles.css">', f"<style>\n{css}\n</style>")
+    for name in ("styles.css", "sandbox.css"):
+        css = (WEB / name).read_text(encoding="utf-8")
+        html = html.replace(f'<link rel="stylesheet" href="{name}">', f"<style>\n{css}\n</style>")
     scripts = []
-    for name in ("knowledge.js", "demo.js", "app.js"):
-        html = html.replace(f'<script defer src="{name}"></script>', "")
+    for name in ("knowledge.js", "demo.js", "sandbox.js", "inspector.js", "app.js"):
+        html = html.replace(f'  <script defer src="{name}"></script>\n', "")
         js = (WEB / name).read_text(encoding="utf-8")
         scripts.append("<script>\n" + re.sub(r"</script", r"<\\/script", js, flags=re.I) + "\n</script>")
     html = html.replace("</body>", "\n".join(scripts) + "\n</body>")

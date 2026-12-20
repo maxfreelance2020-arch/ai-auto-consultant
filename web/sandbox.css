@@ -1,0 +1,68 @@
+#sandbox {
+  width: min(94%, 520px);
+  background: linear-gradient(140deg, #1d1932, #121220 65%);
+  scrollbar-width: thin;
+}
+#sandbox h2 span {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid #22d3ee36;
+  background: #22d3ee0d;
+  font-size: 12px;
+  letter-spacing: .2px;
+  vertical-align: 2px;
+  color: #47e8f4;
+}
+#sandbox-note { margin: 12px 0 16px; font-size: 13px }
+.kb-sections { display: flex; padding: 4px; background: #090915; border: 1px solid var(--line); border-radius: 12px }
+.kb-sections button { flex: 1; padding-block: 8px; border-radius: 8px; color: var(--muted); font-weight: 700; font-size: 14px }
+.kb-sections button[aria-pressed=true] { color: #e6deff; background: #38285c }
+.kb-sections button:hover { color: white }
+.kb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px }
+.kb-wide { grid-column: 1/-1 }
+#sandbox label { font-size: 13px }
+#sandbox label span { color: var(--muted) }
+#sandbox label b { font-weight: inherit }
+#sandbox textarea, #sandbox select {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  padding: 10px 13px;
+  border: 1px solid #ffffff32;
+  background: #090915;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--text);
+  outline: revert;
+  outline-color: var(--purple);
+}
+#sandbox textarea { resize: vertical; max-height: 160px; min-height: 74px }
+#sandbox-error { color: #ffa9b7 }
+.kb-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+  white-space: pre;
+}
+#sandbox-reset { padding-block: 6px; color: #c9abff; font-weight: 700 }
+#sandbox-reset:hover { color: white }
+@media (min-width: 500px) {
+  #sandbox-car .kb-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+}
+@media (max-width: 499px) {
+  #sandbox { padding: 17px }
+  #sandbox input:not([type=checkbox]), #sandbox select { padding: 8px }
+  #sandbox label { font-size: 12px; margin-top: 10px }
+  .kb-foot { flex-direction: column }
+}

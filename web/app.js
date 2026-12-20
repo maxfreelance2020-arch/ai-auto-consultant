@@ -3,6 +3,15 @@
   const $ = sel => document.querySelector(sel);
   const $$ = sel => [...document.querySelectorAll(sel)];
   const demo = window.ApexDemo;
+  const { showTools, showSources, showLead } = window.ApexInspector;
+  const params = new URLSearchParams(location.search);
+  const mobile = matchMedia("(max-width: 900px)");
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  if (params.get("embed") === "1") {
+    document.body.classList.add("embedded");
+    $("#xray .panel-head").append($("#sandbox-open"));
+    $("#chat .panel-head").insertBefore($("#mode"), $("#reset"));
+  }
   const thread = $("#thread");
   const field = $("#question");
   const form = $("#application");
@@ -32,14 +41,27 @@
       : "Демонстрационный проект. Расчёты приблизительные и не являются публичной офертой.";
   }
 
+  let offline = window.ApexSandbox.init({
+    isLive: () => live,
+    activate: () => {
+      offline = true;
+      setMode(false);
+      reset();
+      showTab("chat");
+    }
+  }) || params.get("mode") === "demo" || document.documentElement.hasAttribute("data-offline");
+
   async function detect() {
     setMode(false);
-    if (document.documentElement.hasAttribute("data-offline") || !/^https?:$/.test(location.protocol)) return;
+    if (offline || !/^https?:$/.test(location.protocol)) return;
     try {
-      const response = await fetch("/api/health", { cache: "no-store", signal: AbortSignal.timeout(3000) });
+      const response = await fetch(new URL("api/health", location.href), { cache: "no-store", signal: AbortSignal.timeout(3000) });
       if (response.ok && response.headers.get("content-type")?.includes("application/json")) {
         const data = await response.json();
-        if (data.mode === "live") setMode(true, data.manager);
+        if (!offline && data.mode === "live") {
+          setMode(true, data.manager);
+          $("#cost").textContent = "—";
+        }
       }
     } catch { /* Static hosts may have no API. */ }
   }
@@ -52,12 +74,14 @@
       if (latestLead?.result.delivery === "local") {
         latestLead = null;
         currentTools = currentTools.filter(t => t.name !== "create_lead");
-        showTools();
-        showLead();
+        showTools(currentTools);
       }
+      showLead(latestLead);
       $("#erase-result").textContent = "Локальные заявки удалены.";
     } catch { $("#erase-result").textContent = "Хранилище недоступно."; }
   };
+
+  window.addEventListener("storage", () => showLead(latestLead));
 
   function showTab(view) {
     workspace.dataset.view = view;
@@ -98,70 +122,31 @@
     return bubble;
   }
 
-  function panel(id, count, fallback) {
-    const section = $("#" + id);
-    section.querySelector(".count").textContent = count || "";
-    const detail = section.querySelector(".detail");
-    detail.replaceChildren();
-    if (!count) detail.textContent = fallback;
-    return detail;
-  }
-
-  function showSources(sources) {
-    const detail = panel("sources", sources.length, "Здесь появятся фрагменты базы, подходящие к вашему вопросу.");
-    for (const doc of sources) {
-      const item = element("article");
-      item.append(element("b", doc.title), element("p", doc.text));
-      detail.append(item);
-    }
-  }
-
-  function showTools() {
-    const detail = panel("tools", currentTools.length, "При расчёте или сохранении заявки здесь будут параметры и результат вызова.");
-    for (const tool of currentTools) {
-      const item = element("article");
-      const args = { ...tool.arguments };
-      if (args.phone) args.phone = "+7 ••• ••• " + args.phone.slice(-4);
-      item.append(element("b", tool.name), element("code", Object.entries(args).map(([k,v]) => k + ": " + JSON.stringify(v)).join("\n")));
-      item.append(element("p", tool.name === "calculate_car_cost"
-        ? "Итого ≈ " + demo.money(tool.result.total)
-        : "Заявка №" + tool.result.id + " · " + delivery(tool.result.delivery)));
-      detail.append(item);
-    }
-  }
-
-  function delivery(status) {
-    return { local:"Только в браузере", sent:"Отправлена менеджеру", disabled:"Сохранена в SQLite",
-      unconfirmed:"Доставка не подтверждена", pending:"Ожидает отправки" }[status] || "Статус неизвестен";
-  }
-
-  function showLead() {
-    const detail = panel("lead", latestLead ? "✓" : "", "Оставьте заявку, чтобы увидеть здесь её карточку.");
-    if (!latestLead) return;
-    const { arguments: lead, result } = latestLead;
-    const item = element("article");
-    item.append(element("b", "№" + result.id + " · " + delivery(result.delivery)),
-      element("p", lead.name + " · +7 ••• ••• " + lead.phone.slice(-4) + "\n" +
-        lead.car_request + "\nБюджет: " + demo.money(lead.budget)));
-    detail.append(item);
-  }
-
+  const sections = $$(".steps > details");
   function expand(id) {
-    for (const section of $$("details")) section.open = section.id === id;
+    for (const section of sections) section.open = section.id === id;
+    $(".inspector").classList.toggle("expanded", Boolean(id));
     if (!id) $(".inspector").scrollTop = 0;
   }
-  $$("details").forEach(section => {
+  for (const section of sections) {
     section.addEventListener("toggle", () => {
-      if (!section.open) return;
-      for (const other of $$("details")) if (other !== section) other.open = false;
-      reveal(section);
-    });
-  });
-  function reveal(section) {
-      const area = $(".inspector");
-      if (area.scrollHeight > area.clientHeight && section.getBoundingClientRect().bottom > area.getBoundingClientRect().bottom) {
-        area.scrollTop += section.getBoundingClientRect().top - area.getBoundingClientRect().top - 8;
+      if (section.open) {
+        expand(section.id);
+        reveal(section);
+      } else if (!sections.some(s => s.open)) {
+        expand("");
       }
+    });
+  }
+
+  function reveal(section) {
+    const area = $(".inspector");
+    const outer = area.getBoundingClientRect();
+    const inner = section.getBoundingClientRect();
+    if (inner.top < outer.top || inner.bottom > outer.bottom) {
+      // Scroll just enough to expose the estimate, retaining the sources header when possible.
+      area.scrollTop += Math.min(inner.top - outer.top - 8, inner.bottom - outer.bottom + 6);
+    }
   }
 
   function onEvent(event) {
@@ -171,10 +156,10 @@
     }
     if (event.type === "tool") {
       currentTools.push(event.tool);
-      showTools();
+      showTools(currentTools);
       if (event.tool.name === "create_lead") {
         latestLead = event.tool;
-        showLead();
+        showLead(latestLead);
         expand("lead");
       } else {
         $("#status").textContent = "Проверяю расчёт…";
@@ -183,8 +168,30 @@
     }
   }
 
-  async function remote(payload) {
-    const res = await fetch("/api/chat", {
+  function appendDraft(bubble, chunk) {
+    if (!bubble.classList.contains("streaming")) {
+      bubble.replaceChildren();
+      bubble.classList.remove("pending");
+      bubble.classList.add("streaming");
+    }
+    const follow = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 44;
+    bubble.append(chunk);
+    if (follow) thread.scrollTop = thread.scrollHeight;
+  }
+
+  async function animateDemo(bubble, answer) {
+    if (still.matches || document.hidden) return;
+    const words = answer.match(/\S+\s*/gu) || [];
+    const size = Math.max(1, Math.ceil(words.length / 19));
+    for (let i = 0; i < words.length; i += size) {
+      appendDraft(bubble, words.slice(i, i + size).join(""));
+      if (document.hidden || i + size >= words.length) break;
+      await new Promise(resolve => setTimeout(resolve, 23));
+    }
+  }
+
+  async function remote(payload, bubble) {
+    const res = await fetch(new URL("api/chat", location.href), {
       method: "POST",
       headers: { "Content-Type":"application/json", "Accept":"application/x-ndjson" },
       body: JSON.stringify(payload),
@@ -204,7 +211,12 @@
         const event = JSON.parse(line);
         if (event.type === "done") return event;
         if (event.type === "error") throw new Error("provider");
-        onEvent(event);
+        if (event.type === "delta") {
+          appendDraft(bubble, event.text);
+          bubble.classList.add("provisional");
+        } else {
+          onEvent(event);
+        }
       }
     }
     throw new Error("Incomplete response");
@@ -214,8 +226,8 @@
     currentTools = [];
     expand("");
     showSources([]);
-    showTools();
-    showLead();
+    showTools(currentTools);
+    showLead(latestLead);
     $("#duration").textContent = "—";
     $("#cost").textContent = live ? "—" : "0 ₽";
     $("#cost").removeAttribute("title");
@@ -224,7 +236,7 @@
   function setBusy(state) {
     busy = state;
     workspace.classList.toggle("busy", busy);
-    for (const b of $$(".quick button, .send, #reset, #erase")) b.disabled = busy;
+    for (const b of $$(".quick button, .send, #reset, #erase, #sandbox-open")) b.disabled = busy;
     thread.setAttribute("aria-busy", String(busy));
   }
 
@@ -261,11 +273,13 @@
       let result;
       if (live) {
         try {
-          result = await remote({ message:text, new_session:newSession, ...(lead ? {lead, consent:true} : {}) });
+          result = await remote({ message:text, new_session:newSession, ...(lead ? {lead, consent:true} : {}) }, bubble);
           newSession = false;
         } catch (error) {
           if (lead || error.message === "HTTP 429") throw error;
           setMode(false);
+          bubble.classList.remove("streaming", "provisional");
+          bubble.textContent = "Перехожу в демо-режим…";
           clearTrace();
           fallback = true;
         }
@@ -274,13 +288,16 @@
       history.push({ role:"user", text, car:result.car, example:result.example },
         { role:"assistant", text:result.answer });
       history.splice(0, Math.max(0, history.length - 10));
-      bubble.textContent = (fallback ? "Сервер недоступен. Отвечаю в демо-режиме.\n\n" : "") + result.answer;
+      const answer = (fallback ? "Сервер недоступен. Отвечаю в демо-режиме.\n\n" : "") + result.answer;
+      if (result.mode === "demo") await animateDemo(bubble, answer);
+      // The final response may replace provisional text after the server's checks.
+      bubble.textContent = answer;
       showSources(result.sources);
       currentTools = result.tools;
-      showTools();
+      showTools(currentTools);
       const saved = currentTools.find(t => t.name === "create_lead");
       if (saved) latestLead = saved;
-      showLead();
+      showLead(latestLead);
       renderMetrics(result);
       $("#status").textContent = lead && !saved ? "Заявка не сохранена" : "Ответ готов";
       expand(saved ? "lead" : currentTools.length ? "tools" : result.sources.length ? "sources" : "");
@@ -291,7 +308,7 @@
         : "Не удалось выполнить запрос. Попробуйте ещё раз.";
       $("#status").textContent = "Запрос не завершён";
     } finally {
-      bubble.classList.remove("pending");
+      bubble.classList.remove("pending", "provisional", "streaming");
       setBusy(false);
       if (bubble.offsetHeight > thread.clientHeight - 50) {
         thread.scrollTop += bubble.getBoundingClientRect().top - thread.getBoundingClientRect().top - 40;
@@ -309,16 +326,22 @@
       ? "Согласен на передачу данных провайдеру ИИ, запись в базу" + (manager ? " и отправку менеджеру через Telegram." : ". Уведомления менеджеру отключены.")
       : "Согласен сохранить тестовые данные в этом браузере.";
     $("#application .primary").textContent = live ? "Подтвердить заявку" : "Сохранить в браузере";
-    const last = history.slice().reverse().find(m => m.role === "user" && !demo.isLead(m.text)
-      && (demo.budgetFor(m.text) || demo.retrieve(m.text).some(doc => doc.car)));
+    const requests = history.filter(m => m.role === "user" && !demo.isLead(m.text)).reverse();
+    const last = requests.find(m => demo.budgetFor(m.text) || demo.retrieve(m.text).some(doc => doc.car));
+    const budget = requests.map(m => demo.budgetFor(m.text)).find(Boolean);
     if (last) {
-      form.elements.car_request.value = last.text.slice(0, 300);
-      form.elements.budget.value = demo.budgetFor(last.text) || "";
+      let request = last.text;
+      const prior = requests[requests.indexOf(last) + 1];
+      if (/^(левый|правый) руль/i.test(request) && prior) {
+        request = prior.text + ", " + request;
+      }
+      form.elements.car_request.value = request.slice(0, 300);
+      form.elements.budget.value = budget || "";
     }
     $("#lead-dialog").showModal();
   }
 
-  $(".close").onclick = () => $("#lead-dialog").close();
+  $("#lead-dialog .close").onclick = () => $("#lead-dialog").close();
   form.onsubmit = event => {
     event.preventDefault();
     const data = new FormData(form);
@@ -378,34 +401,36 @@
 
   // A local signal visualization. Movement reflects the request state, not model reasoning.
   const canvas = $("#wave"), ctx = canvas.getContext("2d");
-  const still = matchMedia("(prefers-reduced-motion: reduce)");
-  let visible = false, frame = 0, lastDraw = 0;
+  let visible = false, frame = 0, lastDraw = 0, gradient;
+  const modalOpen = () => document.body.classList.contains("modal-open");
   function draw(now) {
     frame = 0;
-    if (!visible || document.hidden) return;
+    if (!visible || document.hidden || modalOpen()) return;
     if (!still.matches) frame = requestAnimationFrame(draw);
     if (now - lastDraw < 45 && !still.matches) return;
     lastDraw = now;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
     const dpi = Math.min(2, window.devicePixelRatio || 1);
-    if (canvas.width !== Math.round(w * dpi) || canvas.height !== Math.round(h * dpi)) {
+    if (!gradient || canvas.width !== Math.round(w * dpi) || canvas.height !== Math.round(h * dpi)) {
       canvas.width = Math.round(w * dpi);
       canvas.height = Math.round(h * dpi);
+      ctx.setTransform(dpi, 0, 0, dpi, 0, 0);
+      gradient = ctx.createLinearGradient(0, 0, w, 0);
+      for (const [pos, color] of [[0,"#8645ff00"],[.21,"#a050ff"],[.42,"#9f70ff"],[.56,"#4997ff"],[.77,"#1ce9ff"],[1,"#28ddff00"]]) gradient.addColorStop(pos, color);
     }
-    ctx.setTransform(dpi, 0, 0, dpi, 0, 0);
     ctx.clearRect(0, 0, w, h);
     const t = now * (busy ? .003 : .00055);
-    const gradient = ctx.createLinearGradient(0, 0, w, 0);
-    for (const [pos, color] of [[0,"#8645ff00"],[.21,"#a050ff"],[.42,"#9f70ff"],[.56,"#4997ff"],[.77,"#1ce9ff"],[1,"#28ddff00"]]) gradient.addColorStop(pos, color);
     ctx.strokeStyle = ctx.fillStyle = gradient;
     ctx.globalCompositeOperation = "lighter";
-    for (let i = 0; i < 44; i++) {
-      const f = i / 43;
+    const curves = mobile.matches ? 18 : 44;
+    const step = mobile.matches ? 4 : 2;
+    for (let i = 0; i < curves; i++) {
+      const f = i / (curves - 1);
       ctx.globalAlpha = .15 + .35 * Math.pow(Math.sin(f * 4.7), 8);
       ctx.lineWidth = i % 11 ? .65 : 1.2;
       ctx.beginPath();
-      for (let x = 0; x <= w; x += 2) {
+      for (let x = 0; x <= w; x += step) {
         const u = x / w;
         const envelope = Math.pow(Math.sin(Math.PI * u), 1.25);
         const phase = 13 * u + Math.sin(t) * .8;
@@ -426,8 +451,13 @@
   }
   function resume() {
     cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(draw);
+    if (visible && !document.hidden && !modalOpen()) frame = requestAnimationFrame(draw);
   }
+  const dialogObserver = new MutationObserver(() => {
+    document.body.classList.toggle("modal-open", Boolean($("dialog[open]")));
+    resume();
+  });
+  for (const dialog of $$("dialog")) dialogObserver.observe(dialog, { attributes:true, attributeFilter:["open"] });
   new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; resume(); }).observe(canvas);
   new ResizeObserver(resume).observe(canvas);
   document.addEventListener("visibilitychange", resume);

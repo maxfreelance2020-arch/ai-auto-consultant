@@ -1,0 +1,20 @@
+# Allow only the runtime files into the build context.
+**
+!requirements.txt
+!bot/
+bot/**
+!bot/*.py
+!data/
+data/**
+!data/knowledge_base.json
+!web/
+web/**
+!web/index.html
+!web/*.css
+!web/*.js
+!web/assets/
+web/assets/**
+!web/assets/*.woff2
+!web/assets/*.svg
+!web/assets/*.webp
+!web/assets/Manrope-LICENSE.txt

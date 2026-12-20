@@ -3,11 +3,13 @@ import asyncio
 import json
 import logging
 import os
+import re
 import secrets
 from collections import OrderedDict, deque
 from contextlib import suppress
 from pathlib import Path
 from time import monotonic
+from urllib.parse import urlsplit
 
 from aiogram import Bot
 from aiohttp import web
@@ -23,6 +25,24 @@ from .tools import Arguments, Lead, LeadStore
 WEB = ROOT / "web"
 STREAM = "application/x-ndjson"
 COOKIE = "apex_session"
+FRAME_ANCESTORS = web.AppKey("frame_ancestors", str)
+
+
+def frame_ancestors(value: str) -> str:
+    """Accept an explicit list of origins, without wildcards or CSP directives."""
+    origins = []
+    for token in value.replace(",", " ").split():
+        if token in {"self", "'self'", "none", "'none'"}:
+            origins.append("'" + token.strip("'") + "'")
+            continue
+        if not re.fullmatch(r"https?://[A-Za-z0-9.-]+(?::[0-9]{1,5})?/?", token):
+            raise ValueError("ALLOWED_FRAME_ANCESTORS expects 'self', 'none' or explicit HTTP(S) origins")
+        if urlsplit(token).port == 0:  # parsing also rejects ports above 65535
+            raise ValueError("Invalid origin port")
+        origins.append(token.rstrip("/"))
+    if "'none'" in origins and len(origins) > 1:
+        raise ValueError("Use 'none' alone in ALLOWED_FRAME_ANCESTORS")
+    return " ".join(origins) or "'self'"
 
 
 class ChatRequest(Arguments):
@@ -38,7 +58,10 @@ async def headers(request, handler):
     if not res.prepared:
         res.headers.update({
             "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+            "Content-Security-Policy": (
+                "default-src 'self'; object-src 'none'; base-uri 'none'; "
+                f"frame-ancestors {request.app[FRAME_ANCESTORS]}"
+            ),
             "Referrer-Policy": "no-referrer",
         })
         if request.path.startswith("/api/"):
@@ -48,6 +71,7 @@ async def headers(request, handler):
 
 def create_app(assistant: Consultant | None = None) -> web.Application:
     app = web.Application(client_max_size=16_384, middlewares=[headers])
+    app[FRAME_ANCESTORS] = frame_ancestors(os.getenv("ALLOWED_FRAME_ANCESTORS", ""))
     limits = OrderedDict()
 
     async def health(request):
@@ -81,7 +105,7 @@ def create_app(assistant: Consultant | None = None) -> web.Application:
 
         def set_cookie(res):
             res.set_cookie(COOKIE, sid, max_age=3600, httponly=True, samesite="Strict",
-                           secure=request.secure, path="/api")
+                           secure=request.secure, path="")  # Default to the browser-visible API directory.
             return res
 
         stream = None
@@ -98,7 +122,9 @@ def create_app(assistant: Consultant | None = None) -> web.Application:
 
         try:
             async with asyncio.timeout(65):
-                result = await assistant.chat("web:" + sid, data.message, data.lead, emit)
+                result = await assistant.chat(
+                    "web:" + sid, data.message, data.lead, emit, stream=stream is not None
+                )
             if stream is None:
                 return set_cookie(web.json_response(result))
             await emit({"type": "done", **result})
@@ -121,7 +147,8 @@ def create_app(assistant: Consultant | None = None) -> web.Application:
         name = request.path.lstrip("/") or "index.html"
         return web.FileResponse(WEB / name)
 
-    for name in ("", "index.html", "styles.css", "knowledge.js", "demo.js", "app.js"):
+    for name in ("", "index.html", "styles.css", "sandbox.css", "knowledge.js", "demo.js",
+                 "sandbox.js", "inspector.js", "app.js"):
         app.router.add_get("/" + name, asset)
     app.router.add_static("/assets/", WEB / "assets", show_index=False)
     return app
@@ -150,7 +177,7 @@ def configured_app() -> web.Application:
     async def poll():
         try:
             await dispatcher(assistant).start_polling(
-                bot, handle_signals=False, close_bot_session=False, allowed_updates=["message"]
+                bot, handle_signals=False, close_bot_session=False, allowed_updates=["message", "callback_query"]
             )
         except Exception as exc:
             logging.error("Telegram polling stopped: %s", type(exc).__name__)

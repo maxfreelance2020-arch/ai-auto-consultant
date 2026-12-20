@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from time import monotonic
 
 from openai import AsyncOpenAI
+from openai.lib.streaming.chat import ChatCompletionStreamState
+from openai.types.chat import ChatCompletion
 from pydantic import ValidationError
 
 from .knowledge import retrieve
@@ -76,6 +78,34 @@ async def ignore_event(event):
     pass
 
 
+async def streamed_completion(client: AsyncOpenAI, emit, **options) -> ChatCompletion:
+    """Forward draft text as it arrives, accumulating fragmented tool calls in the SDK."""
+    async with client.chat.completions.with_streaming_response.create(
+        stream=True, stream_options={"include_usage": True}, **options
+    ) as response:
+        # Some compatible gateways return a full JSON completion even when asked
+        # to stream. Read that response once without retrying a billable request.
+        if "application/json" in response.headers.get("content-type", "").lower():
+            return ChatCompletion.model_validate(await response.json())
+
+        state = ChatCompletionStreamState()
+        finished = False
+        async for chunk in await response.parse():
+            state.handle_chunk(chunk)
+            for choice in chunk.choices:
+                if choice.index != 0:
+                    continue
+                if choice.delta.content:
+                    await emit({"type": "delta", "text": choice.delta.content})
+                if choice.finish_reason in ("stop", "tool_calls"):
+                    finished = True
+        # End-of-stream alone can also mean a disconnected upstream. Don't
+        # commit partial text to memory or execute incomplete tool arguments.
+        if not finished:
+            raise ModelError()
+        return state.get_final_completion()
+
+
 def supported(car: Car, sources: list, history: list, question: str) -> bool:
     """Reject model-invented numbers absent from user input and example lots."""
     user_text = " ".join([m["content"] for m in history if m["role"] == "user"] + [question])
@@ -127,18 +157,22 @@ class Consultant:
         self.client, self.model, self.leads, self.prices = client, model, leads, prices
         self.sessions = Sessions()
 
-    async def chat(self, key: str, question: str, lead: Lead | None = None, emit=ignore_event):
+    async def chat(self, key: str, question: str, lead: Lead | None = None, emit=ignore_event,
+                   *, stream: bool = False):
         session = self.sessions.get(key)
         async with session.lock:
-            return await self._turn(session, question, lead, emit)
+            return await self._turn(session, question, lead, emit, stream)
 
-    async def _turn(self, session, question, lead, emit):
+    async def _turn(self, session, question, lead, emit, stream):
         started = monotonic()
         history = list(session.messages)
         previous = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")
         if lead:
             question = "Оставить заявку"
         sources = retrieve(question, previous)
+        supported_topic = bool(sources or re.search(
+            r"привет|здравств|спасибо|добрый|доброе|пока|умеешь|помощь", question.lower()
+        ))
         await emit({"type": "sources", "sources": sources})
         messages = [{"role": "system", "content": SYSTEM + "\nБЗ: " +
                      json.dumps(sources, ensure_ascii=False)}, *history,
@@ -148,9 +182,16 @@ class Consultant:
 
         async def complete(**options):
             nonlocal metered
-            response = await self.client.chat.completions.create(
-                model=self.model, messages=messages, **options
-            )
+            # Only a final answer can have text deltas. Forced calls (including
+            # submissions with contact details) have no user-facing model text.
+            if stream and (not options or (supported_topic and options["tool_choice"] == "auto")):
+                response = await streamed_completion(
+                    self.client, emit, model=self.model, messages=messages, **options
+                )
+            else:
+                response = await self.client.chat.completions.create(
+                    model=self.model, messages=messages, **options
+                )
             if response.usage:
                 usage["input"] += response.usage.prompt_tokens
                 usage["output"] += response.usage.completion_tokens
@@ -176,7 +217,8 @@ class Consultant:
         answer = response.content
         if calls:
             messages.append({"role": "assistant", "content": response.content or "",
-                             "tool_calls": [c.model_dump(exclude_none=True) for c in calls]})
+                             "tool_calls": [c.model_dump(exclude_none=True, exclude={"index"})
+                                            for c in calls]})
         for call in calls:
             if call.type != "function":
                 raise ModelError()
@@ -209,9 +251,7 @@ class Consultant:
             raise ModelError()
         if not lead:
             answer = checked_answer(answer, trace, sources)
-        if not sources and not trace and not re.search(
-            r"привет|здравств|спасибо|добрый|доброе|пока|умеешь|помощь", question.lower()
-        ):
+        if not supported_topic and not trace:
             answer = ("В базе нет подтверждённых данных по этому вопросу. Могу уточнить "
                       "условия ввоза или помочь оставить заявку менеджеру.")
         session.messages.extend([{"role": "user", "content": question},

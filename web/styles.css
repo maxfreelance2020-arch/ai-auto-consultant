@@ -35,7 +35,7 @@ body {
   background: radial-gradient(ellipse at 9% 51%, #561ac51b, transparent 47%),
               radial-gradient(ellipse at 89% 68%, #0486990e, transparent 44%);
 }
-body:has(dialog[open]) { overflow: hidden }
+body.modal-open { overflow: hidden }
 button, input, textarea { font: inherit; color: inherit; background: none; padding: 0; border: 0 }
 button, summary, a { cursor: pointer; -webkit-tap-highlight-color: transparent; transition: .18s ease }
 button:disabled { opacity: .6; cursor: wait }
@@ -56,7 +56,7 @@ svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; s
 .wordmark img { width: 45px; margin-right: 10px; transform: skew(9deg) }
 .wordmark span { color: #aa81ff; margin-left: 5px }
 #mode {
-  margin-left: auto; gap: 10px; padding: 8px 14px; border-radius: 30px;
+  gap: 10px; padding: 8px 14px; border-radius: 30px;
   color: #e3e3ed; background: #ffffff05; border: 1px solid #ffffff20; font-size: 13px; font-weight: 600;
 }
 #mode:hover, .secondary:hover { background: #ffffff0f; border-color: #ffffff44 }
@@ -175,10 +175,10 @@ textarea { min-width: 0; flex: 1; resize: none; line-height: 23px; max-height: 9
 #wave { width: 100%; height: calc(100% - 48px); top: 3px; position: absolute; max-height: 190px }
 #status { font-size: 13px; color: #b4b8d2; letter-spacing: .1px }
 .busy #status { color: var(--cyan) }
-.inspector:has(details[open]) .visual { display: none }
-.inspector:has(details[open]) .steps { padding-top: 12px }
-.inspector:has(details[open]) summary { min-height: 48px; padding-block: 7px }
-.inspector:has(details[open]) .badge { width: 32px; height: 32px }
+.inspector.expanded .visual { display: none }
+.inspector.expanded .steps { padding-top: 12px }
+.inspector.expanded summary { min-height: 48px; padding-block: 7px }
+.inspector.expanded .badge { width: 32px; height: 32px }
 .steps { display: grid; gap: 10px; padding: 0 var(--pad) 16px }
 details {
   --accent: #44dbed; border: 1px solid #ffffff15; border-radius: 14px;
@@ -259,7 +259,7 @@ dialog input:not([type=checkbox]) { display: block; width: 100%; margin-top: 5px
   .quick button { padding: 11px 13px }
   .visual { max-height: 235px }
   .steps { flex: 1; align-content: center }
-  .inspector:has(details[open]) .steps { align-content: start }
+  .inspector.expanded .steps { align-content: start }
   footer { padding: 15px 0 }
 }
 @media (max-width: 600px) {
@@ -321,3 +321,86 @@ dialog input:not([type=checkbox]) { display: block; width: 100%; margin-top: 5px
 .quick-label svg:last-child { color: #a4a5bc; width: 14px; height: 14px }
 .quick-label[aria-expanded=true] svg:last-child { transform: rotate(180deg) }
 .quick-label:hover { color: white }
+
+/* Knowledge settings and compact portfolio layout */
+#sandbox-open {
+  display: inline-flex; gap: 8px; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 650; color: #d6c6ff; margin-left: auto;
+  border-radius: 12px; min-height: 36px; border: 1px solid #a68eff4d;
+  background: #8b5cf611; padding: 7px 13px;
+}
+#sandbox-open:hover { background: #8b5cf62b; border-color: #b999ffa3 }
+#sandbox-open svg { width: 17px; height: 17px; color: #b598ff }
+.streaming::after { content: ""; display: inline-block; height: 1em; width: 2px; margin-left: 3px; background: #bba1ff; vertical-align: middle }
+.provisional::before { content: "Черновик · идёт проверка"; display: block; color: #cabbf6; font-size: 12px; margin-bottom: 5px }
+.embedded .top, .embedded .hero, .embedded footer { display: none }
+.embedded .wrap { width: 100%; max-width: none }
+.embedded .panel { height: max(395px, 100dvh) }
+.embedded .workspace { gap: 12px }
+.embedded #mode { margin-left: auto }
+.embedded #reset { margin-left: 0 }
+.embedded #sandbox-open { margin-left: 0 }
+.embedded .live { margin-left: auto }
+
+/* Sources, calculator and saved records */
+.source-title, .cost-actions, .export-actions {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 8px;
+}
+.source-title { flex-wrap: nowrap }
+.source-title b { margin-bottom: 0 }
+.score, .matched-terms span {
+  border-radius: 6px; padding: 1px 7px; color: var(--accent); background: #22d3ee12; font-size: 12px;
+}
+.score { font-weight: 750; flex: none; border: 1px solid #22d3ee33 }
+.matched-terms { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px }
+.matched-terms span { color: #bbdcf6; background: #7894ed19 }
+.cost-bar { display: flex; gap: 2px; border-radius: 6px; height: 9px; overflow: hidden; margin: 12px 0 9px }
+.part-price { --part: #a886ff }
+.part-duty { --part: #4cd8fb }
+.part-freight { --part: #5ae1b8 }
+.part-broker { --part: #ffba68 }
+.part-commission { --part: #ff89cd }
+.cost-bar span { background: var(--part) }
+.cost-rows { font-size: 12px; font-variant-numeric: tabular-nums }
+.cost-rows > div { display: grid; grid-template-columns: 1fr 54px minmax(88px,auto); gap: 6px; padding-block: 1px }
+.cost-rows span:first-child::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px;
+  background: var(--part); vertical-align: 1px; border-radius: 2px;
+}
+.cost-rows span:not(:first-child) { text-align: right }
+.cost-rows span:last-child { color: var(--text); font-weight: 650 }
+.cost-actions { margin-top: 9px; font-size: 14px; color: #fff }
+.detail button {
+  font-size: 12px; font-weight: 700; color: var(--accent); border: 1px solid #ffffff24;
+  border-radius: 8px; background: #ffffff06; padding: 6px 10px;
+}
+.detail button:hover { border-color: var(--accent); background: #ffffff0f }
+textarea.copy-manual { flex-basis: 100%; min-height: 90px; font-size: 13px; background: #090915 }
+.export-actions span { margin-right: auto; font-weight: 700 }
+.detail .privacy-note, .detail .lead-meta { font-size: 12px; color: var(--muted) }
+.privacy-note { margin-bottom: 12px }
+@media (max-width: 900px) {
+  .embedded .panel { height: max(410px, calc(100dvh - 61px)) }
+  .embedded .tabs { margin-bottom: 8px }
+  .bar { gap: 14px }
+  .git { padding-left: 14px }
+}
+@media (max-width: 760px) {
+  #sandbox-open span, .embedded #mode svg { display: none }
+  #sandbox-open { width: 35px; min-height: 34px; padding: 6px }
+  .git span { display: none }
+  .bar { gap: 9px }
+}
+@media (max-width: 490px) {
+  .embedded #mode { font-size: 0; gap: 0; width: 28px; height: 28px; justify-content: center }
+  .embedded #mode .dot { width: 7px; height: 7px }
+  .git { display: none }
+}
+@media (max-width: 375px) {
+  #mode svg { display: none }
+  .bar { gap: 5px }
+  #mode { padding-inline: 5px; font-size: 10px }
+  .cost-rows > div { grid-template-columns: 1fr 42px minmax(75px, auto); gap: 3px }
+  .cost-rows { font-size: 11px }
+}
