@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#06060d">
+  <meta name="description" content="Демо APEX AUTO AI. Подбор и расчёт привоза авто из Японии и Южной Кореи во Владивосток с открытым показом источников и инструментов ИИ.">
+  <title>APEX AUTO AI — Консультант по привозу авто</title>
+  <link rel="icon" href="assets/apex.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="knowledge.js"></script>
+  <script defer src="demo.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 16v-5m0-3v.1"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.22.7-3.9-1.37-3.9-1.37-.52-1.34-1.28-1.7-1.28-1.7-1.06-.72.08-.71.08-.71 1.16.08 1.77 1.2 1.77 1.2 1.03 1.78 2.71 1.27 3.37.97.1-.75.4-1.27.73-1.56-2.58-.29-5.29-1.29-5.29-5.73 0-1.27.45-2.3 1.2-3.11-.12-.29-.52-1.47.11-3.06 0 0 .98-.31 3.2 1.19a11.11 11.11 0 0 1 5.79 0c2.21-1.5 3.19-1.19 3.19-1.19.64 1.59.24 2.77.12 3.06.74.81 1.19 1.84 1.19 3.11 0 4.45-2.72 5.43-5.3 5.72.42.36.79 1.06.79 2.15v3.18c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M8 20H5l-3 2 1-5a8 8 0 0 1-1-4v-3a7 7 0 0 1 7-7h6a7 7 0 0 1 7 7v3a7 7 0 0 1-7 7Z"/><path d="M7.5 9.5h9m-9 4h6"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.6 7.4M3 4v7h7"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M1 12h5l4-10 4 20 4-10h5"/></symbol>
+    <symbol id="i-calc" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M8 7h8m-8 4h.1m3.9 0h.1m3.9 0h.1M8 14.5h.1m3.9 0h.1m3.9 0V18m-8 0h.1m3.9 0h.1"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="m12 2 8.5 3.5v5c0 6-4 9.5-8.5 11.5-4.5-2-8.5-5.5-8.5-11.5v-5Z"/><path d="m8 12 2.5 2.5 5-5"/></symbol>
+    <symbol id="i-car" viewBox="0 0 24 24"><path d="M3 11 5.4 6a2 2 0 0 1 2-1.4h9.2a2 2 0 0 1 2 1.4l2.4 5m-18 0h18m-18 0-1 2v5h20v-5l-1-2m-18 7v2h3v-2m12 0v2h3v-2M5 14.5h2m10 0h2M1.5 9h2.3m16.4 0h2.3"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Zm0 0v6h6M8 12h8m-8 4h5"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="m21.5 2.5-7 19-4.2-7.8-7.8-4.2Zm0 0L10.3 13.7"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8.5" ry="3.5"/><path d="M3.5 5.5v13c0 4.7 17 4.7 17 0v-13M3.5 12c0 4.6 17 4.6 17 0"/></symbol>
+    <symbol id="i-tool" viewBox="0 0 24 24"><path d="m6.5 7-5 5 5 5m11-10 5 5-5 5m-4-14-4 18"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="10" cy="7" r="4"/><path d="M2.5 21v-2a5 5 0 0 1 5-5h5a5 5 0 0 1 5 5v2m2-13v6m-3-3h6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-coins" viewBox="0 0 24 24"><ellipse cx="9" cy="6" rx="7" ry="3"/><path d="M2 6v8c0 1.6 3.1 3 6 3m-6-7c0 1.6 3.2 3 6.5 3M16 6v2"/><circle cx="16" cy="16" r="6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5 19 19M19 5 5 19"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="m13 2-10 12h8l-1 8 11-13h-9Z"/></symbol>
+  </svg>
+
+  <header class="top">
+    <div class="wrap bar">
+      <div class="wordmark"><img alt="" src="assets/apex.svg">APEX AUTO <span>AI</span></div>
+      <button id="mode" title="О режиме работы"><i class="dot"></i><span>Демо-режим</span><svg><use href="#i-info"/></svg></button>
+      <a class="git" href="https://github.com/maxfreelance2020-arch/ai-auto-consultant" rel="noopener noreferrer" target="_blank" aria-label="Исходный код на GitHub"><svg><use href="#i-github"/></svg><span>GitHub</span></a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="hero">
+      <img class="scene" src="assets/vladivostok.webp" alt="Спорткар на фоне ночного Владивостока" fetchpriority="high">
+      <div class="hero-copy">
+        <h1>AI-консультант<br><span>по привозу авто</span></h1>
+        <div class="route"><i class="flag jp"></i>Япония<i class="flag kr"></i>Корея<span class="arrow"></span><svg><use href="#i-pin"/></svg>Владивосток</div>
+      </div>
+    </div>
+
+    <nav class="tabs" aria-label="Панели консультанта">
+      <button aria-pressed="true" aria-controls="chat"><svg><use href="#i-chat"/></svg>Чат</button>
+      <button aria-pressed="false" aria-controls="xray"><svg><use href="#i-activity"/></svg>Под капотом</button>
+    </nav>
+
+    <div class="workspace" data-view="chat">
+      <section id="chat" class="panel">
+        <div class="panel-head">
+          <svg><use href="#i-chat"/></svg><h2>Чат с консультантом</h2>
+          <button class="icon" id="reset" title="Новый диалог" aria-label="Новый диалог"><svg><use href="#i-reset"/></svg></button>
+        </div>
+        <div id="thread" role="log" aria-label="Сообщения" aria-live="polite" tabindex="0"></div>
+        <div class="actions">
+          <div class="scenarios">
+            <button class="quick-label" aria-expanded="true"><svg><use href="#i-bolt"/></svg>Быстрые вопросы<svg><use href="#i-down"/></svg></button>
+            <div class="quick">
+              <button><svg><use href="#i-calc"/></svg>Сколько выйдет Honda Fit 2021?</button>
+              <button><svg><use href="#i-shield"/></svg>Какие гарантии и договор?</button>
+              <button><svg><use href="#i-car"/></svg>Подобрать кроссовер до 2 млн</button>
+              <button><svg><use href="#i-file"/></svg>Оставить заявку</button>
+            </div>
+          </div>
+          <form id="composer">
+            <textarea required id="question" maxlength="1600" rows="1" placeholder="Напишите ваш вопрос..." aria-label="Ваш вопрос"></textarea>
+            <button type="submit" class="send" title="Отправить" aria-label="Отправить"><svg><use href="#i-send"/></svg></button>
+          </form>
+        </div>
+      </section>
+      <section id="xray" class="panel">
+        <div class="panel-head">
+          <svg><use href="#i-activity"/></svg><h2>Рентген ИИ</h2>
+          <span class="live"><i class="dot"></i>LIVE</span>
+        </div>
+        <div class="inspector">
+          <div class="visual">
+            <canvas aria-hidden="true" id="wave"></canvas>
+            <div id="status" role="status">Ожидаю ваш запрос</div>
+          </div>
+          <div class="steps">
+            <details id="sources">
+              <summary><span class="badge"><svg><use href="#i-db"/></svg></span>База знаний<small>RAG</small><span class="count"></span><svg><use href="#i-down"/></svg></summary>
+              <div class="detail"></div>
+            </details>
+            <details id="tools">
+              <summary><span class="badge"><svg><use href="#i-tool"/></svg></span>Вызов функций<small>Tools</small><span class="count"></span><svg><use href="#i-down"/></svg></summary>
+              <div class="detail"></div>
+            </details>
+            <details id="lead">
+              <summary><span class="badge"><svg><use href="#i-user"/></svg></span>Карточка лида<small>CRM</small><span class="count"></span><svg><use href="#i-down"/></svg></summary>
+              <div class="detail"></div>
+            </details>
+          </div>
+        </div>
+        <div class="metrics">
+          <div><svg><use href="#i-time"/></svg>Время ответа<strong id="duration">—</strong></div>
+          <div><svg><use href="#i-coins"/></svg>Стоимость<strong id="cost">0 ₽</strong></div>
+        </div>
+      </section>
+    </div>
+    <footer><svg><use href="#i-info"/></svg><span id="disclaimer">Демонстрационный проект. Расчёты приблизительные и не являются публичной офертой.</span></footer>
+  </main>
+
+  <dialog id="about" aria-labelledby="about-title">
+    <form method="dialog"><button class="icon" aria-label="Закрыть"><svg><use href="#i-close"/></svg></button></form>
+    <h2 id="about-title">Режим работы</h2>
+    <p id="mode-info"></p>
+    <p>«Рентген ИИ» показывает найденные фрагменты базы, параметры функций и результаты. Раскройте строку для подробностей.</p>
+    <p>Все лоты, курсы и тарифы учебные. Отдельно проверяются утильсбор, сертификация, хранение и доставка по России. Не вводите реальные персональные данные в публичное демо.</p>
+    <button id="erase" class="secondary">Удалить локальные заявки</button>
+    <p id="erase-result" role="status"></p>
+  </dialog>
+  <dialog id="lead-dialog" aria-labelledby="lead-title">
+    <button class="icon close" type="button" aria-label="Закрыть"><svg><use href="#i-close"/></svg></button>
+    <h2 id="lead-title">Заявка на подбор</h2>
+    <p id="lead-hint"></p>
+    <form id="application">
+      <label>Имя<input name="name" autocomplete="given-name" placeholder="Алексей" minlength="2" maxlength="60" required></label>
+      <label>Телефон<input name="phone" type="tel" autocomplete="tel" placeholder="+7 (999) 000-00-00" maxlength="25" required></label>
+      <label>Какой автомобиль ищете?<input name="car_request" placeholder="Модель, год, пожелания" minlength="2" maxlength="300" required></label>
+      <label>Бюджет, ₽<input name="budget" inputmode="numeric" placeholder="2 000 000" maxlength="14" required></label>
+      <label class="consent"><input name="consent" type="checkbox" required><span></span></label>
+      <p class="form-error" role="alert"></p>
+      <button class="primary" type="submit">Сохранить заявку</button>
+    </form>
+  </dialog>
+</body>
+</html>

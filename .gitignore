@@ -221,3 +221,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# APEX AUTO AI — private customer records and local configuration
+*.sqlite3*
+*.sqlite
+*.db
+.env.*
+!.env.example
