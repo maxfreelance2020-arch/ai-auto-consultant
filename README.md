@@ -97,17 +97,19 @@ cp -n .env.example .env
 
 В PowerShell используйте `py -3.11 -m venv .venv`, `.venv\Scripts\Activate.ps1` и `Copy-Item .env.example .env` при отсутствии `.env`.
 
-**2. Настройте провайдера.** Получите ключ в [Groq Console](https://console.groq.com/keys) и впишите его в `OPENAI_API_KEY` внутри `.env`. В примере уже выбраны Groq и модель Llama. Для [OpenRouter](https://openrouter.ai/settings/keys) задайте его ключ, адрес и ID доступной [бесплатной модели с tools](https://openrouter.ai/models?max_price=0&supported_parameters=tools).
+**2. Настройте провайдера (по умолчанию DeepSeek).** Получите ключ в [DeepSeek Platform](https://platform.deepseek.com/api_keys) (или в совместимом шлюзе вроде ProxyAPI / OpenRouter / Groq) и впишите его в `OPENAI_API_KEY` внутри `.env`. В `.env.example` уже преднастроены **DeepSeek (`deepseek-chat`)** и гибридный режим ответов (`LLM_MODE=hybrid`): модель свободно отвечает на любые вопросы про привоз авто, аукционы и подбор, а при расчёте конкретной машины обязательно вызывает калькулятор `calculate_car_cost` и опирается на базу знаний.
 
 | Провайдер | `OPENAI_BASE_URL` | `OPENAI_MODEL` |
 | --- | --- | --- |
+| DeepSeek *(по умолчанию)* | `https://api.deepseek.com/v1` | `deepseek-chat` (или `deepseek-reasoner`) |
+| ProxyAPI (DeepSeek за ₽) | `https://api.proxyapi.ru/deepseek/v1` | `deepseek-chat` |
+| OpenRouter | `https://openrouter.ai/api/v1` | Например `deepseek/deepseek-chat-v3-0324:free` или другая модель с `tools` |
 | Groq | `https://api.groq.com/openai/v1` | `llama-3.3-70b-versatile` |
-| OpenRouter | `https://openrouter.ai/api/v1` | ID модели с поддержкой tools, например `openai/gpt-oss-120b:free`, если доступна |
 | Gemini | `https://generativelanguage.googleapis.com/v1beta/openai/` | Например `gemini-2.5-flash` |
 | OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` |
 | GigaChat | URL доверенного OpenAI-совместимого шлюза | Алиас модели, настроенный в шлюзе |
 
-Шлюз для GigaChat должен сам обслуживать OAuth, сертификаты и преобразование `tools` / `tool_choice`. Нативный GigaChat API может использовать другой формат. Для всех провайдеров нужны вызов конкретной функции по имени и приём сообщений с ролью `tool`. Не отправляйте ключ одного провайдера на адрес другого. В облачной среде разрешите домен выбранного API и привяжите ключ к нему.
+Для строгого режима «только факты из `data/knowledge_base.json`» задайте `LLM_MODE=strict`. Если провайдер не поддерживает принудительный `tool_choice` по имени функции, бот автоматически переключится на `tool_choice="auto"` (или задайте `LLM_TOOL_CHOICE=auto` сразу). Шлюз для GigaChat должен сам обслуживать OAuth, сертификаты и преобразование `tools` / `tool_choice`. Не отправляйте ключ одного провайдера на адрес другого. В облачной среде разрешите домен выбранного API и привяжите ключ к нему.
 
 **3. Запустите веб-чат и, по желанию, бота.**
 
@@ -133,7 +135,7 @@ OPENAI_API_KEY="${OPENAI_DIRECT_KEY:?Set OPENAI_DIRECT_KEY}" OPENAI_BASE_URL=htt
 
 **Заявка.** Нажмите «📝 Оставить заявку» или отправьте `/lead`. Бот собирает данные по шагам (FSM) — имя → телефон → пожелания → бюджет. Телефон можно ввести вручную или передать свой контакт по кнопке. Проверьте карточку и выберите «✅ Подтвердить» или «❌ Отменить». Срок действия черновика — 10 минут. Сохранены команды `/confirm`, `/cancel` и короткая форма `/lead Тест | +70000000000 | Honda Fit | 1200000`.
 
-**Голос.** Отправьте вне формы голосовое сообщение OGG до 60 секунд и 10 МиБ. Бот загружает аудио в память и передаёт внешнему сервису распознавания. Вы увидите расшифровку и ответ консультанта. Для речи используются те же `OPENAI_BASE_URL` и `OPENAI_API_KEY`. Провайдер должен поддерживать `audio/transcriptions` и OGG. По умолчанию `OPENAI_STT_MODEL=whisper-large-v3-turbo` для Groq. Для OpenAI укажите `whisper-1`. Распознавание может оплачиваться отдельно.
+**Голос.** У DeepSeek и OpenRouter нет Whisper-эндпоинта `audio/transcriptions`, поэтому при работе с ними бот автоматически переходит в текстовый режим и не падает на голосовых. Чтобы включить распознавание голоса (OGG до 60 секунд и 10 МиБ) вместе с DeepSeek, укажите отдельный Whisper-провайдер в `STT_BASE_URL` и `STT_API_KEY` (например, бесплатный Groq `https://api.groq.com/openai/v1` и `OPENAI_STT_MODEL=whisper-large-v3-turbo`). Для OpenAI укажите `whisper-1`. Отключить голос принудительно можно через `STT_ENABLED=false`.
 
 **Хранение.** В веб-чате согласие запрашивается в форме. Модель получает подтверждённые поля, сервер проверяет их точное совпадение после нормализации, затем создаёт запись. Без настроенного менеджера заявка остаётся в SQLite со статусом `disabled`. При ошибке отправки статус — `unconfirmed`, при принятии сообщения Telegram — `sent`. Одинаковая заявка в пределах суток UTC сохраняется один раз.
 

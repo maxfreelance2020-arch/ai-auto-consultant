@@ -42,13 +42,21 @@ CONTACT = ReplyKeyboardMarkup(keyboard=[
     [KeyboardButton(text="/cancel")],
 ], resize_keyboard=True, one_time_keyboard=True)
 
-HELP = """Я AI-консультант APEX AUTO. Помогу оценить ввоз авто во Владивосток.
-Попробуйте «Сколько выйдет Honda Fit 2021?» или задайте вопрос голосом (OGG до 60 секунд и 10 МБ).
+HELP = """Я AI-консультант APEX AUTO. Помогу разобраться в привозе авто из Японии и Кореи во Владивосток и рассчитать бюджет.
+Попробуйте «Сколько выйдет Honda Fit 2021?», спросите про аукционы и подбор или отправьте голосовое (OGG до 60 секунд и 10 МБ).
 Цены и условия демонстрационные. Сообщения и аудио обрабатывает внешний ИИ.
 Используйте тестовые данные. Не отправляйте личные данные в обычных сообщениях.
 /lead — оформить заявку
 /cancel — отменить заявку
 /start — новый диалог"""
+HELP_TEXT_ONLY = """Я AI-консультант APEX AUTO. Помогу разобраться в привозе авто из Японии и Кореи во Владивосток и рассчитать бюджет.
+Попробуйте «Сколько выйдет Honda Fit 2021?» или задайте любой вопрос про аукционы, пошлины, санкции и подбор модели текстом.
+Цены и условия демонстрационные. Сообщения обрабатывает внешний ИИ.
+Используйте тестовые данные. Не отправляйте личные данные в обычных сообщениях.
+/lead — оформить заявку
+/cancel — отменить заявку
+/start — новый диалог"""
+_UNSET = object()
 NO_DRAFT = "Нет активной заявки. Начните с /lead."
 NAME = TypeAdapter(Lead.model_fields["name"].rebuild_annotation())
 REQUEST = TypeAdapter(Lead.model_fields["car_request"].rebuild_annotation())
@@ -145,9 +153,10 @@ def parse_budget(text: str) -> int:
     return int(amount)
 
 
-def dispatcher(assistant: Consultant) -> Dispatcher:
+def dispatcher(assistant: Consultant, stt_client=_UNSET) -> Dispatcher:
     router = Router()
     router.message.filter(F.chat.type == "private")
+    voice_client = assistant.client if stt_client is _UNSET else stt_client
     stt_model = os.getenv("OPENAI_STT_MODEL") or "whisper-large-v3-turbo"
     audio_slots = asyncio.Semaphore(4)  # Bound memory when several users speak at once.
 
@@ -156,9 +165,13 @@ def dispatcher(assistant: Consultant) -> Dispatcher:
             await message.answer("Сократите запрос до 1 600 символов.")
             return
         try:
-            async with typing(message), asyncio.timeout(65):
+            async with typing(message), asyncio.timeout(75):
                 result = await assistant.chat(f"tg:{message.chat.id}", text, lead)
-        except (OpenAIError, ModelError, TimeoutError):
+        except (OpenAIError, ModelError, TimeoutError) as exc:
+            logging.warning(
+                "Telegram AI failure: %s (status=%s)",
+                type(exc).__name__, getattr(exc, "status_code", None),
+            )
             await message.answer("Не удалось получить подтверждение от ИИ. Попробуйте ещё раз.", reply_markup=MENU)
             return
         except Exception as exc:
@@ -175,7 +188,7 @@ def dispatcher(assistant: Consultant) -> Dispatcher:
     async def start(message: Message, state: FSMContext):
         await state.clear()
         assistant.sessions.items.pop(f"tg:{message.chat.id}", None)
-        await message.answer(HELP, reply_markup=MENU)
+        await message.answer(HELP if voice_client is not None else HELP_TEXT_ONLY, reply_markup=MENU)
 
     @router.message(Command("lead"))
     @router.message(F.text == APPLY)
@@ -292,6 +305,12 @@ def dispatcher(assistant: Consultant) -> Dispatcher:
 
     @router.message(F.voice)
     async def voice(message: Message):
+        if voice_client is None:
+            await message.answer(
+                "Распознавание голосовых сейчас отключено. Напишите вопрос текстом — отвечу сразу.",
+                reply_markup=MENU,
+            )
+            return
         clip = message.voice
         limit = "Отправьте голосовое сообщение в OGG до 60 секунд и 10 МБ."
         mime = (clip.mime_type or "audio/ogg").split(";")[0].lower()
@@ -306,7 +325,7 @@ def dispatcher(assistant: Consultant) -> Dispatcher:
                     audio = buf.getvalue()
                 if not audio:
                     raise ValueError("Empty file")
-                transcript = await assistant.client.audio.transcriptions.create(
+                transcript = await voice_client.audio.transcriptions.create(
                     model=stt_model, file=("voice.ogg", audio, "audio/ogg"), language="ru"
                 )
                 del audio

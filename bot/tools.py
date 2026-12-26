@@ -25,6 +25,19 @@ class Car(Arguments):
     year: int = Field(ge=1980, le=datetime.now(timezone.utc).year)
     country: Literal["Japan", "Korea"]
 
+    @field_validator("price_jpy_or_krw", "engine_cc", "year", mode="before")
+    @classmethod
+    def whole_number(cls, value):
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, float) and value.is_integer():
+            return int(value)
+        if isinstance(value, str):
+            cleaned = re.sub(r"[ \u00a0\u202f]", "", value.strip())
+            if re.fullmatch(r"\d+(?:\.0+)?", cleaned):
+                return int(float(cleaned))
+        return value
+
     @field_validator("country", mode="before")
     @classmethod
     def country_name(cls, value):

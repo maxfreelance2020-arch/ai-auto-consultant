@@ -11,7 +11,8 @@ MIME = {".webp": "image/webp", ".svg": "image/svg+xml", ".woff2": "font/woff2"}
 def render() -> str:
     def data_uri(match):
         asset = WEB / match.group()
-        payload = base64.b64encode(asset.read_bytes()).decode("ascii")
+        raw = asset.read_text(encoding="utf-8").encode("utf-8") if asset.suffix == ".svg" else asset.read_bytes()
+        payload = base64.b64encode(raw).decode("ascii")
         return f"data:{MIME[asset.suffix]};base64,{payload}"
 
     html = (WEB / "index.html").read_text(encoding="utf-8")
@@ -31,5 +32,5 @@ def render() -> str:
 if __name__ == "__main__":
     output = ROOT / "dist/apex-auto-ai.html"
     output.parent.mkdir(exist_ok=True)
-    output.write_text(render(), encoding="utf-8")
+    output.write_text(render(), encoding="utf-8", newline="\n")
     print(output)

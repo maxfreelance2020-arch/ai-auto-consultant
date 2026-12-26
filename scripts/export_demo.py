@@ -13,4 +13,4 @@ def bundle() -> str:
 
 
 if __name__ == "__main__":
-    (ROOT / "web/knowledge.js").write_text(bundle(), encoding="utf-8")
+    (ROOT / "web/knowledge.js").write_text(bundle(), encoding="utf-8", newline="\n")

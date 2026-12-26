@@ -132,7 +132,10 @@ def create_app(assistant: Consultant | None = None) -> web.Application:
             raise
         except Exception as exc:
             # Provider exception text can contain prompts or secrets.
-            logging.warning("Chat request failed: %s", type(exc).__name__)
+            logging.warning(
+                "Chat request failed: %s (status=%s)",
+                type(exc).__name__, getattr(exc, "status_code", None),
+            )
             error = {"type": "error", "error": "Не удалось завершить запрос к ИИ."}
             if stream is None:
                 status = 502 if isinstance(exc, (OpenAIError, ModelError, TimeoutError)) else 500
@@ -154,14 +157,40 @@ def create_app(assistant: Consultant | None = None) -> web.Application:
     return app
 
 
+def resolve_stt_client(
+    llm_client: AsyncOpenAI, llm_key: str, llm_base: str, timeout: float
+) -> AsyncOpenAI | None:
+    """Use a separate Whisper provider when set; disable voice on chat-only gateways like DeepSeek."""
+    enabled = os.getenv("STT_ENABLED", "").strip().lower()
+    if enabled in {"0", "false", "no", "off"}:
+        return None
+    stt_key = os.getenv("STT_API_KEY", "").strip()
+    stt_base = os.getenv("STT_BASE_URL", "").strip()
+    if stt_key or stt_base:
+        return AsyncOpenAI(
+            api_key=stt_key or llm_key,
+            base_url=stt_base or llm_base,
+            timeout=timeout,
+            max_retries=0,
+        )
+    host = (urlsplit(llm_base).hostname or "").lower()
+    if host.endswith("deepseek.com") or host.endswith("openrouter.ai"):
+        return None
+    return llm_client
+
+
 def configured_app() -> web.Application:
     key = os.getenv("OPENAI_API_KEY", "").strip()
     if not key:
         logging.info("No LLM key. Serving browser-only demo.")
         return create_app()
-    model = os.getenv("OPENAI_MODEL") or "llama-3.3-70b-versatile"
-    base = os.getenv("OPENAI_BASE_URL") or "https://api.groq.com/openai/v1"
-    client = AsyncOpenAI(api_key=key, base_url=base, timeout=24, max_retries=0)
+    model = os.getenv("OPENAI_MODEL") or "deepseek-chat"
+    base = os.getenv("OPENAI_BASE_URL") or "https://api.deepseek.com/v1"
+    timeout = float(os.getenv("OPENAI_TIMEOUT") or 40)
+    mode = (os.getenv("LLM_MODE") or "hybrid").strip().lower()
+    tool_choice_mode = (os.getenv("LLM_TOOL_CHOICE") or "forced").strip().lower()
+    client = AsyncOpenAI(api_key=key, base_url=base, timeout=timeout, max_retries=0)
+    stt_client = resolve_stt_client(client, key, base, timeout)
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     bot = Bot(token, session=TelegramSession()) if token else None
     manager = int(os.getenv("MANAGER_CHAT_ID") or 0) or None
@@ -171,12 +200,14 @@ def configured_app() -> web.Application:
     leads = LeadStore(ROOT / path, bot, manager)
     rates = (os.getenv("INPUT_RUB_PER_MILLION"), os.getenv("OUTPUT_RUB_PER_MILLION"))
     prices = tuple(map(float, rates)) if all(rates) else None
-    assistant = Consultant(client, model, leads, prices)
+    assistant = Consultant(
+        client, model, leads, prices, mode=mode, tool_choice_mode=tool_choice_mode
+    )
     app = create_app(assistant)
 
     async def poll():
         try:
-            await dispatcher(assistant).start_polling(
+            await dispatcher(assistant, stt_client=stt_client).start_polling(
                 bot, handle_signals=False, close_bot_session=False, allowed_updates=["message", "callback_query"]
             )
         except Exception as exc:
@@ -194,6 +225,8 @@ def configured_app() -> web.Application:
                 with suppress(asyncio.CancelledError):
                     await task
                 await bot.session.close()
+            if stt_client is not None and stt_client is not client:
+                await stt_client.close()
             await client.close()
 
     app.cleanup_ctx.append(lifecycle)
